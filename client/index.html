@@ -1,0 +1,46 @@
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0"
+    />
+
+    <meta
+      name="theme-color"
+      content="#f7f7f5"
+    />
+
+    <meta
+      name="description"
+      content="TaskFlow - A resilient Kanban project management platform."
+    />
+
+    <title>TaskFlow | Project Management</title>
+
+    <!-- Apply saved theme before React renders -->
+    <script>
+      (function () {
+        try {
+          const savedTheme = localStorage.getItem("taskflow-theme");
+          const theme = savedTheme === "dark" ? "dark" : "light";
+
+          document.documentElement.dataset.theme = theme;
+          document.documentElement.style.colorScheme = theme;
+        } catch {
+          document.documentElement.dataset.theme = "light";
+          document.documentElement.style.colorScheme = "light";
+        }
+      })();
+    </script>
+  </head>
+
+  <body>
+    <div id="root"></div>
+
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
