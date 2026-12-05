@@ -1,126 +1,116 @@
-
 # TaskFlow — Technical Decisions
 
-This document records the main technical decisions made during the development of TaskFlow and the reasoning behind them.
+This document records the main implementation choices visible in the current TaskFlow repository.
 
-## 1. React with Vite
+## 1. Separate frontend and backend
 
-**Decision:** Use React with Vite for the frontend.
-
-**Reasoning:**
-- Component-based architecture makes the interface easier to maintain.
-- Vite provides a fast development server and production build process.
-- React supports reusable components and interactive user interfaces.
-
-## 2. Node.js and Express
-
-**Decision:** Use Node.js with Express for the backend API.
+**Decision:** Keep the React/Vite client in `client/` and the Express API in `server/`.
 
 **Reasoning:**
-- JavaScript can be used across the frontend and backend.
-- Express provides a straightforward REST API structure.
-- Middleware makes authentication, security, and error handling easier to organize.
+- The browser application and API can be developed and deployed independently.
+- Each side has its own dependencies and scripts.
+- The API can serve more than one client in the future.
 
-## 3. MongoDB with Mongoose
+## 2. React and Vite
 
-**Decision:** Use MongoDB as the database and Mongoose for data modeling.
-
-**Reasoning:**
-- Task data contains flexible fields such as descriptions, tags, priorities, and ordering information.
-- Mongoose provides schema validation and structured database operations.
-- MongoDB supports storing user-specific application data.
-
-## 4. JWT Authentication
-
-**Decision:** Use JSON Web Tokens for authentication.
+**Decision:** Use React 19 with Vite for the browser interface.
 
 **Reasoning:**
-- JWT supports stateless authentication.
-- Protected API endpoints can verify user identity.
-- It allows authenticated users to access their own application data.
+- React supports reusable interactive UI components.
+- Vite provides the development server and production build.
+- Tailwind CSS 4, project CSS, and Lucide React are used for styling and interface icons.
 
-Passwords are hashed using bcryptjs rather than stored as plain text.
+## 3. Express API
 
-## 5. Three-Column Kanban Board
-
-**Decision:** Organize tasks into three columns:
-- To Do
-- In Progress
-- Done
+**Decision:** Use Node.js and Express 5 for the backend.
 
 **Reasoning:**
-- The workflow is simple and familiar.
-- Users can understand task progress at a glance.
-- Drag-and-drop interactions make task organization more intuitive.
+- A REST API separates data operations from presentation.
+- Middleware provides a central place for authentication, security headers, CORS, and request logging.
+- Route and controller modules keep API responsibilities organized.
 
-## 6. Task Ordering
+## 4. MongoDB and Mongoose
 
-**Decision:** Store task ordering information using an order index.
-
-**Reasoning:**
-- Tasks need a predictable order within the board.
-- Explicit ordering supports drag-and-drop and manual task reordering.
-- It avoids relying only on database retrieval order.
-
-## 7. Server-Side Notifications
-
-**Decision:** Store notifications in MongoDB and expose notification API endpoints.
+**Decision:** Use MongoDB with Mongoose models for persistent application data.
 
 **Reasoning:**
-- Notifications should persist after page refreshes.
-- Server-side storage allows notifications to be associated with users.
-- Read status and notification management can be handled through API operations.
+- Mongoose schemas provide structured models and validation.
+- MongoDB stores user and task data, along with board, activity, and notification records.
+- User-scoped queries help keep account data separate.
 
-## 8. Search and Filtering
+## 5. JWT authentication and password hashing
+
+**Decision:** Authenticate API requests with JSON Web Tokens and hash passwords with bcryptjs.
+
+**Reasoning:**
+- Protected routes verify bearer tokens before allowing access.
+- Passwords are stored as hashes rather than plaintext.
+- The signing secret is supplied through the backend environment.
+
+## 6. Kanban workflow and ordering
+
+**Decision:** Organize tasks into To Do, In Progress, and Done columns, with explicit ordering information.
+
+**Reasoning:**
+- The three-column workflow makes task progress easy to understand.
+- Explicit order indices support drag-and-drop and reordering.
+- The backend coordinates task movement and ordering updates.
+
+## 7. Notifications
+
+**Decision:** Provide an in-app notification panel and notification API/model support.
+
+**Current implementation detail:**
+- The displayed frontend notification list is stored in browser `localStorage`, scoped using the signed-in account token.
+- The backend also exposes authenticated notification endpoints backed by a MongoDB model.
+- The current notification panel does not load or update its displayed list through those backend endpoints. Consequently, its browser-local notifications are not automatically synchronized across browsers or devices.
+
+This distinction is documented so that the behavior is clear to maintainers and evaluators.
+
+## 8. Search and filtering
 
 **Decision:** Provide task search and filters for priority and board column.
 
 **Reasoning:**
-- Search reduces the effort required to locate tasks.
-- Filters help users focus on relevant work.
-- Wildcard search supports more flexible matching.
+- Search helps users locate tasks.
+- Filters reduce the visible task list to relevant priorities or workflow states.
+- Wildcard matching supports flexible searches.
 
-## 9. Environment Variables
+## 9. Environment-based configuration
 
-**Decision:** Store configuration values in environment variables.
-
-**Reasoning:**
-- Database credentials and JWT secrets should not be hardcoded.
-- Different environments can use different configuration values.
-- `.env.example` documents the required configuration without exposing real secrets.
-
-## 10. Database Seeding
-
-**Decision:** Provide a dedicated seed script through `npm run seed`.
+**Decision:** Keep runtime configuration in environment variables.
 
 **Reasoning:**
-- A consistent demo environment makes evaluation easier.
-- Sample tasks demonstrate all three workflow columns.
-- Different priorities and tags demonstrate task organization.
+- MongoDB connection strings and JWT signing secrets must not be hardcoded.
+- The frontend API base URL is configured with the Vite variable `VITE_API_URL`.
+- Vite variables are public in the built browser bundle; they must never contain secrets.
+- Example files document required keys without containing production credentials.
 
-**Important:** The seed script resets application collections before inserting sample data. It should only be used with a database that can safely be reset.
+## 10. Database seed script
 
-## 11. Security Middleware
-
-**Decision:** Use Helmet, CORS, JWT authentication, and password hashing.
-
-**Reasoning:**
-- Helmet adds standard HTTP security headers.
-- CORS restricts browser access to the configured frontend origin.
-- JWT protects authenticated API operations.
-- bcryptjs protects stored user passwords.
-
-## 12. Development Tooling
-
-**Decision:** Use npm scripts to manage frontend, backend, database seeding, builds, and linting.
+**Decision:** Provide a backend seed script for a repeatable demo dataset.
 
 **Reasoning:**
-- Standardized commands make development easier.
-- Separate frontend and backend processes simplify debugging.
-- A root-level command interface makes project setup more convenient.
+- A demo account and sample tasks make it easier to explore the application.
+- Sample tasks demonstrate the three workflow columns and different priorities/tags.
 
----
+**Safety note:** The current seed script deletes existing application records before inserting demo data. It must only be run against a disposable database.
 
-## Summary
+## 11. Security middleware
 
-TaskFlow uses a separated React frontend and Express backend, with MongoDB for persistent storage. The architecture prioritizes maintainability, straightforward task management, authenticated access, and a consistent development workflow.
+**Decision:** Use Helmet, CORS, JWT verification, and bcryptjs.
+
+**Reasoning:**
+- Helmet adds common HTTP security headers.
+- CORS restricts browser origins to configured values.
+- JWT verification protects authenticated routes.
+- bcryptjs hashes user passwords.
+
+## 12. Independent deployment
+
+**Decision:** Deploy the frontend and backend as separate services.
+
+**Reasoning:**
+- The frontend receives the backend base URL through `VITE_API_URL`.
+- The backend receives its MongoDB URI, JWT secret, port, and allowed frontend origin through server environment variables.
+- This allows deployment configuration to differ from local development without changing source code.
