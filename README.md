@@ -1,60 +1,65 @@
-
 # TaskFlow
 
-TaskFlow is a full-stack task management application built with React, Node.js, Express, and MongoDB. It provides a Kanban-style workspace for organizing tasks, tracking progress, and managing task-related notifications.
+TaskFlow is a full-stack task management application with a React Kanban board and an Express/MongoDB API. It supports authenticated accounts, task organization, drag-and-drop movement, search and filters, and an in-app notification panel.
+
+## Live application
+
+- **Frontend:** https://taskflow-frontend-jrnw.onrender.com
+- **Backend health check:** https://taskflow-backend-ob7d.onrender.com/
+
+The backend health endpoint should return a JSON success response when the service is available.
 
 ## Features
 
-- **Authentication:** User registration and login with JWT-based authentication.
-- **Kanban Board:** Organize tasks across To Do, In Progress, and Done columns.
-- **Task Management:** Create, edit, delete, and move tasks.
-- **Drag and Drop:** Move and reorder tasks between columns.
-- **Priority Management:** Organize tasks by High, Medium, and Low priority.
-- **Tags:** Categorize tasks using custom tags.
-- **Search:** Search tasks using regular text and wildcard patterns.
-- **Filtering:** Filter tasks by priority and column.
-- **Notifications:** Receive and manage persistent task activity notifications.
-- **Theme:** Switch between light and dark themes.
-- **Responsive Interface:** Use the application across different screen sizes.
+- User registration and login using JWT authentication.
+- Kanban workflow with **To Do**, **In Progress**, and **Done** columns.
+- Create, edit, delete, and move tasks.
+- Drag-and-drop task movement and ordering.
+- Task priorities, tags, descriptions, and due dates.
+- Search, including wildcard matching, and filters for priority and column.
+- Light and dark themes.
+- In-app notifications for task activity, with unread counts, mark-as-read, mark-all-as-read, and clear-all actions.
+- Responsive interface.
 
-## Tech Stack
+### Notification storage note
+
+The current frontend notification panel stores its notification list in browser `localStorage`, scoped using the signed-in account token. The backend also contains authenticated notification API routes and a MongoDB notification model; the current notification panel does not use those API routes for its displayed list. Browser-local notifications are therefore not synchronized between browsers or devices.
+
+## Technology stack
 
 ### Frontend
+
 - React 19
 - Vite
 - JavaScript
-- CSS
+- Tailwind CSS 4 (Vite plugin) and project CSS
 - Lucide React
-- Zustand
 
 ### Backend
+
 - Node.js
 - Express 5
-- MongoDB
-- Mongoose
+- MongoDB and Mongoose
 - JSON Web Tokens
 - bcryptjs
 - Zod
-- Helmet
-- Morgan
-- CORS
+- Helmet, CORS, and Morgan
+- dotenv
 
-## Project Structure
+## Repository layout
 
 ```text
 taskflow/
-│
 ├── client/
 │   ├── src/
+│   │   ├── services/
 │   │   ├── App.jsx
 │   │   ├── App.css
 │   │   ├── Auth.jsx
-│   │   ├── Auth.css
 │   │   ├── NotificationBell.jsx
-│   │   ├── index.css
 │   │   └── main.jsx
+│   ├── .env.example
 │   └── package.json
-│
 ├── server/
 │   ├── src/
 │   │   ├── config/
@@ -65,181 +70,173 @@ taskflow/
 │   │   ├── seed.js
 │   │   └── server.js
 │   └── package.json
-│
 ├── .env.example
-├── DECISIONS.md
-└── package.json
+└── DECISIONS.md
 ```
+
+There is no root-level `package.json`; install and run the frontend and backend from their respective directories.
 
 ## Prerequisites
 
-Make sure you have installed:
-
-- Node.js
+- Node.js (a current LTS release)
 - npm
-- MongoDB (local installation or MongoDB Atlas)
+- MongoDB running locally, or a MongoDB Atlas connection string
 - Git
 
-## Installation
+## Local setup
 
 ### 1. Clone the repository
 
 ```bash
-git clone <YOUR_GITHUB_REPOSITORY_URL>
-cd taskflow
+git clone https://github.com/isramunshi555-cloud/taskflow-sha1.git
+cd taskflow-sha1
 ```
 
-### 2. Install dependencies
+### 2. Configure the backend
 
-Install root dependencies:
+Create the backend environment file from the root example.
 
-```bash
-npm install
-```
-
-Install backend dependencies:
-
-```bash
-cd server
-npm install
-cd ..
-```
-
-Install frontend dependencies:
-
-```bash
-cd client
-npm install
-cd ..
-```
-
-### 3. Configure environment variables
-
-Copy `.env.example` to `server/.env`.
-
-On Windows PowerShell:
+**Windows PowerShell:**
 
 ```powershell
 Copy-Item .env.example server/.env
 ```
 
-Update the values in `server/.env`:
-
-```env
-MONGODB_URI=mongodb://127.0.0.1:27017/taskflow
-JWT_SECRET=replace_with_a_long_random_secret
-PORT=5000
-CLIENT_URL=http://localhost:5173
-```
-
-Use a strong, private JWT secret. Never commit your actual `.env` file.
-
-### 4. Start MongoDB
-
-Make sure your MongoDB service is running or that your MongoDB Atlas connection string is configured correctly.
-
-### 5. Seed the database
-
-From the project root:
+**macOS/Linux:**
 
 ```bash
+cp .env.example server/.env
+```
+
+Set the values in `server/.env`:
+
+| Variable | Purpose |
+|---|---|
+| `MONGODB_URI` | MongoDB connection string |
+| `JWT_SECRET` | Long, random, private signing secret |
+| `PORT` | Backend port; defaults to `5000` |
+| `CLIENT_URL` | Frontend origin allowed by CORS |
+
+Never commit `server/.env` or share its values. Use a different strong JWT secret for each environment.
+
+### 3. Configure the frontend
+
+Create `client/.env.local` using the frontend example.
+
+**Windows PowerShell:**
+
+```powershell
+Copy-Item client/.env.example client/.env.local
+```
+
+**macOS/Linux:**
+
+```bash
+cp client/.env.example client/.env.local
+```
+
+For local development, the example points to `http://localhost:5000`. For a deployed frontend, set `VITE_API_URL` to the deployed backend base URL. Vite environment variables are included in the client bundle, so do not put secrets in frontend variables.
+
+### 4. Install backend dependencies
+
+```bash
+cd server
+npm install
+```
+
+### 5. Install frontend dependencies
+
+Open another terminal at the repository root:
+
+```bash
+cd client
+npm install
+```
+
+### 6. Start the application
+
+Make sure MongoDB is running and the backend environment variables are configured.
+
+**Terminal 1 — backend:**
+
+```bash
+cd server
+npm run dev
+```
+
+**Terminal 2 — frontend:**
+
+```bash
+cd client
+npm run dev
+```
+
+Open the Vite URL shown in the frontend terminal (normally http://localhost:5173).
+
+## Optional: seed demo data
+
+The backend seed script creates a demo account and sample tasks. It **deletes existing TaskFlow application records** (tasks, activity, notifications, users, and boards) before inserting the demo data. Run it only against a disposable development database whose data can be erased.
+
+```bash
+cd server
 npm run seed
 ```
 
-**Warning:** The seed script deletes existing application data before inserting demo data. Do not run it against a database containing data you need to preserve.
-
-The seed script creates:
-
-- One demo user
-- Nine sample tasks
-- Three tasks in each Kanban column
-- Different priorities and tags
-- One main board
-
-Demo login:
+Demo credentials created by the seed script:
 
 | Field | Value |
 |---|---|
-| Email | demo@taskflow.com |
-| Password | Demo@12345 |
+| Email | `demo@taskflow.com` |
+| Password | `Demo@12345` |
 
-### 6. Start the backend
+Do not run the seed script against a production database or any database containing data you need to keep.
 
-Open a terminal in the project root:
+## Available commands
 
-```bash
-npm run dev:server
-```
+Run each command from the directory shown.
 
-The backend runs at:
+| Directory | Command | Purpose |
+|---|---|---|
+| `server/` | `npm run dev` | Start the API with Node watch mode |
+| `server/` | `npm start` | Start the API |
+| `server/` | `npm run seed` | Reset and populate the database with demo data |
+| `client/` | `npm run dev` | Start the Vite development server |
+| `client/` | `npm run build` | Create the production frontend build |
+| `client/` | `npm run preview` | Preview the production build locally |
+| `client/` | `npm run lint` | Run Oxlint |
 
-```text
-import.meta.env.VITE_API_URL
-```
+## API route groups
 
-API health check:
+The backend exposes these route groups:
 
-```text
-import.meta.env.VITE_API_URL
-```
-
-### 7. Start the frontend
-
-Open another terminal in the project root:
-
-```bash
-npm run dev:client
-```
-
-Open the Vite development URL:
-
-```text
-http://localhost:5173
-```
-
-## Available Scripts
-
-Run these commands from the project root.
-
-| Command | Description |
+| Route | Purpose |
 |---|---|
-| `npm run seed` | Reset and populate the database with demo data |
-| `npm run dev:server` | Start the backend in development mode |
-| `npm run start:server` | Start the backend in production mode |
-| `npm run dev:client` | Start the frontend development server |
-| `npm run build` | Build the frontend for production |
-| `npm run lint` | Run frontend lint checks |
+| `GET /` | API health check |
+| `/api/auth` | Registration and login |
+| `/api/tasks` | Task operations and task activity |
+| `/api/notifications` | Authenticated notification operations |
 
-## API Overview
+Protected endpoints require a valid JWT in the `Authorization: Bearer <token>` header.
 
-The backend exposes the following API route groups:
+## Deployment configuration
 
-| Endpoint | Purpose |
-|---|---|
-| `/` | API health check |
-| `/api/auth` | Authentication |
-| `/api/tasks` | Task management |
-| `/api/notifications` | Notification management |
+The production frontend is configured with the backend base URL through the Render environment variable:
 
-Protected routes require a valid JWT authentication token.
+```text
+VITE_API_URL=https://taskflow-backend-ob7d.onrender.com
+```
 
-## Development Notes
+The backend uses `MONGODB_URI`, `JWT_SECRET`, `PORT`, and `CLIENT_URL` as environment variables. Configure production values in the hosting provider's environment settings; do not commit production secrets to Git.
 
-- The frontend uses Vite for local development.
-- The backend connects to MongoDB through Mongoose.
-- Authentication uses JWT tokens.
-- Passwords are hashed using bcryptjs.
-- Helmet provides HTTP security headers.
-- Morgan provides HTTP request logging.
-- CORS is configured through the `CLIENT_URL` environment variable.
+## Security notes
 
-## Future Improvements
+- Passwords are hashed with bcryptjs.
+- Protected API routes verify JWTs.
+- Helmet adds HTTP security headers.
+- CORS allows the configured frontend origin and the local development origin.
+- Keep real environment files and credentials out of the repository.
+- If a real secret was ever committed, replace it in the hosting environment and update any local deployments that use it.
 
-- Automated backend and frontend tests.
-- Improved deployment configuration.
-- More advanced collaboration features.
-- Additional dashboard analytics.
+## Technical decisions
 
-## License
-
-This project is developed for educational and portfolio purposes.
+See [DECISIONS.md](./DECISIONS.md) for the rationale behind the application architecture and implementation choices.
