@@ -14,7 +14,8 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
-const API_URL = `${import.meta.env.VITE_API_URL || "http://localhost:5000/api"}/auth`;
+// Production and local API configuration
+const API_URL = `${import.meta.env.VITE_API_URL || "http://localhost:5000"}/api/auth`;
 
 export default function Auth({ onAuthenticated }) {
   const [mode, setMode] = useState("register");
@@ -136,11 +137,10 @@ export default function Auth({ onAuthenticated }) {
 
   return (
     <main className="flex min-h-screen bg-white">
-
       {/* LEFT BRANDING PANEL */}
       <section className="relative hidden w-1/2 flex-col justify-between overflow-hidden bg-gradient-to-br from-indigo-950 via-indigo-900 to-violet-900 p-12 text-white lg:flex xl:p-16">
-
         <div className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-violet-500/20 blur-3xl" />
+
         <div className="pointer-events-none absolute -bottom-40 -left-20 h-96 w-96 rounded-full bg-blue-500/20 blur-3xl" />
 
         <div className="relative z-10 flex items-center gap-3">
@@ -154,7 +154,6 @@ export default function Auth({ onAuthenticated }) {
         </div>
 
         <div className="relative z-10 max-w-xl">
-
           <span className="mb-6 inline-flex items-center rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs font-bold tracking-[0.2em] text-indigo-100 backdrop-blur">
             YOUR PRODUCTIVITY SPACE
           </span>
@@ -201,9 +200,7 @@ export default function Auth({ onAuthenticated }) {
 
       {/* RIGHT AUTHENTICATION PANEL */}
       <section className="flex min-h-screen w-full items-center justify-center bg-slate-50 px-5 py-10 sm:px-10 lg:w-1/2">
-
         <div className="w-full max-w-md">
-
           {/* MOBILE BRAND */}
           <div className="mb-12 flex items-center gap-3 lg:hidden">
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-lg shadow-indigo-600/20">
@@ -236,7 +233,6 @@ export default function Auth({ onAuthenticated }) {
 
           {/* AUTH FORM */}
           <form onSubmit={handleSubmit} className="space-y-5">
-
             {isRegister && (
               <div>
                 <label htmlFor="auth-name" className={labelClass}>
@@ -396,7 +392,6 @@ export default function Auth({ onAuthenticated }) {
             <ShieldCheck size={16} />
             Your workspace is protected with secure authentication.
           </div>
-
         </div>
       </section>
     </main>

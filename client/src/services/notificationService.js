@@ -1,4 +1,6 @@
-const API_URL = `${import.meta.env.VITE_API_URL || "http://localhost:5000/api"}/notifications`;
+
+const API_URL = `${import.meta.env.VITE_API_URL || "http://localhost:5000"}/api/notifications`;
+
 const TOKEN_KEY = "taskflow-token";
 
 const getToken = () => localStorage.getItem(TOKEN_KEY);
@@ -20,7 +22,13 @@ const apiRequest = async (url, options = {}) => {
       },
     });
 
-    const result = await response.json();
+    let result;
+
+    try {
+      result = await response.json();
+    } catch {
+      throw new Error("Invalid server response.");
+    }
 
     if (!response.ok) {
       throw new Error(
@@ -72,7 +80,9 @@ export const createNotificationAPI = async (
 export const markNotificationReadAPI = async (id) => {
   const result = await apiRequest(
     `${API_URL}/${id}/read`,
-    { method: "PATCH" }
+    {
+      method: "PATCH",
+    }
   );
 
   return normalizeNotification(result.data);

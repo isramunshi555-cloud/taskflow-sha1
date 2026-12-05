@@ -174,13 +174,13 @@ npm run dev:server
 The backend runs at:
 
 ```text
-http://localhost:5000
+import.meta.env.VITE_API_URL
 ```
 
 API health check:
 
 ```text
-http://localhost:5000/
+import.meta.env.VITE_API_URL
 ```
 
 ### 7. Start the frontend
