@@ -1,6 +1,9 @@
-@import "tailwindcss";
 
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap');
+@import "tailwindcss";
+
+/* Make Tailwind dark: utilities respond to the manually toggled .dark class */
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
   font-family: 'DM Sans', sans-serif;
@@ -41,4 +44,3 @@ button {
 #root {
   min-height: 100vh;
 }
-
