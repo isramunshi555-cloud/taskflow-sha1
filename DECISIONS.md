@@ -114,3 +114,48 @@ This distinction is documented so that the behavior is clear to maintainers and 
 - The frontend receives the backend base URL through `VITE_API_URL`.
 - The backend receives its MongoDB URI, JWT secret, port, and allowed frontend origin through server environment variables.
 - This allows deployment configuration to differ from local development without changing source code.
+
+## 13. Atomic task ordering and concurrent moves
+
+**Decision:** Treat task movement and ordering as a backend-owned data operation rather than relying only on the order of cards currently rendered in the browser.
+
+**Reasoning:**
+- A drag-and-drop action can affect more than one task: the moved task changes position and other tasks in the affected ordering range may need new order values.
+- Persisting the related ordering changes atomically prevents partially applied reorder operations.
+- MongoDB transactions provide all-or-nothing persistence for multi-document ordering updates.
+- Coordinating ordering updates for the same user's board helps prevent overlapping requests from applying incompatible positions.
+- The client must handle rapid interactions and failed requests without leaving duplicate cards or a permanently incorrect visual order.
+
+**Operational requirement:** MongoDB transactions require a replica set or a compatible sharded cluster. A standalone MongoDB instance is insufficient for this workflow. Local development and production database configuration must preserve transaction support.
+
+## 14. Frontend state and failed operations
+
+**Decision:** Keep the Kanban interface responsive while ensuring that the displayed state can recover when a task operation fails.
+
+**Reasoning:**
+- Drag-and-drop should provide immediate visual feedback.
+- The server remains authoritative for persisted task state and ordering.
+- When a request fails, the client should restore or reload a consistent state rather than presenting an uncommitted change as permanent.
+- Rapid interactions need protection against stale responses and duplicate visual cards.
+
+## 15. Separate Render services
+
+**Decision:** Deploy the frontend and backend independently on Render.
+
+**Reasoning:**
+- The client is built and published from the `client/` directory.
+- The API runs from the `server/` directory.
+- The frontend receives the API base URL through `VITE_API_URL`.
+- The backend receives its database URI, JWT secret, port, and allowed frontend origin through environment variables.
+- Independent services make it possible to deploy frontend changes without rebuilding the API, and vice versa.
+
+## 16. Documentation reflects implemented behavior
+
+**Decision:** Document the current implementation and distinguish available backend capabilities from features actually consumed by the frontend.
+
+**Reasoning:**
+- The backend has notification routes and a MongoDB notification model, while the current notification panel's displayed list is browser-local.
+- Documenting that distinction avoids implying cross-device notification synchronization that the current panel does not provide.
+- Setup instructions call out the MongoDB replica-set requirement because it is necessary for transactional ordering.
+- The seed script's destructive behavior is explicitly documented so it is not accidentally run against valuable or production data.
+
