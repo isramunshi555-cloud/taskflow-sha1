@@ -1,4 +1,4 @@
-const API_URL = "http://localhost:5000/api/notifications";
+const API_URL = `${import.meta.env.VITE_API_URL || "http://localhost:5000/api"}/notifications`;
 const TOKEN_KEY = "taskflow-token";
 
 const getToken = () => localStorage.getItem(TOKEN_KEY);
