@@ -126,17 +126,28 @@ This distinction is documented so that the behavior is clear to maintainers and 
 - Coordinating ordering updates for the same user's board helps prevent overlapping requests from applying incompatible positions.
 - The client must handle rapid interactions and failed requests without leaving duplicate cards or a permanently incorrect visual order.
 
-**Operational requirement:** MongoDB transactions require a replica set or a compatible sharded cluster. A standalone MongoDB instance is insufficient for this workflow. Local development and production database configuration must preserve transaction support.
+**Implemented behavior:**
+- The `Board` model stores one board document per user, with a monotonically increasing `revision`.
+- `GET /api/tasks` returns the user's tasks and the current board revision.
+- A move request must include the revision it was based on. The controller rejects missing or stale revisions with HTTP 409 rather than applying an outdated position.
+- The move controller reads the task and both affected column orderings in a MongoDB session, writes the complete ordering with `bulkWrite`, and increments the user's board revision inside the same transaction.
+- The transaction is all-or-nothing. Concurrent moves for the same user contend on the same board revision document; a losing stale request is rejected and must reload before retrying.
+- Activity logging occurs after the ordering transaction commits and is best-effort; it is not part of the atomic ordering guarantee.
+
+**Operational requirement:** MongoDB transactions require a replica set or a compatible sharded cluster. A standalone MongoDB instance is insufficient for this workflow.
 
 ## 14. Frontend state and failed operations
 
 **Decision:** Keep the Kanban interface responsive while ensuring that the displayed state can recover when a task operation fails.
 
 **Reasoning:**
-- Drag-and-drop should provide immediate visual feedback.
-- The server remains authoritative for persisted task state and ordering.
-- When a request fails, the client should restore or reload a consistent state rather than presenting an uncommitted change as permanent.
-- Rapid interactions need protection against stale responses and duplicate visual cards.
+- Drag-and-drop applies an immediate optimistic visual update.
+- Move requests are serialized in a client-side promise queue and each request uses the latest known board revision, avoiding overlapping stale move submissions from this client.
+- The client does not restore a captured pre-move snapshot after a failed request. It reloads the server's authoritative board instead, because earlier queued moves may already have committed.
+- A monotonically increasing client move identifier prevents an older move response from replacing the UI state produced by a newer interaction.
+- Board snapshots carry revisions; the client only publishes a refreshed snapshot when it is not older than the latest known revision.
+- A server-side HTTP 409 indicates that another client changed the board. The client reconciles from the server rather than silently overwriting the newer ordering.
+- The queue continues after an individual failure so one rejected move does not permanently block subsequent actions.
 
 ## 15. Separate Render services
 
