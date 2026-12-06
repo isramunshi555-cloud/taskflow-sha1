@@ -145,9 +145,12 @@ This distinction is documented so that the behavior is clear to maintainers and 
 - Move requests are serialized in a client-side promise queue and each request uses the latest known board revision, avoiding overlapping stale move submissions from this client.
 - The client does not restore a captured pre-move snapshot after a failed request. It reloads the server's authoritative board instead, because earlier queued moves may already have committed.
 - A monotonically increasing client move identifier prevents an older move response from replacing the UI state produced by a newer interaction.
-- Board snapshots carry revisions; the client only publishes a refreshed snapshot when it is not older than the latest known revision.
-- A server-side HTTP 409 indicates that another client changed the board. The client reconciles from the server rather than silently overwriting the newer ordering.
+- Board snapshots carry revisions. The client updates its known revision whenever it loads the board after initial load, task creation, task editing/movement, deletion, or move reconciliation.
+- A monotonically increasing load request identifier prevents an older overlapping initial board load from publishing after a newer load.
+- A server-side HTTP 409 indicates that another tab, browser, or client changed the board after this client's revision. The client reconciles from the server rather than silently overwriting the newer ordering. The rejected drag is not automatically replayed; the user can retry against the refreshed board.
+- The move queue serializes requests within the current browser application instance. It does not coordinate separate tabs or devices; the server-side board revision check is the cross-client concurrency guard.
 - The queue continues after an individual failure so one rejected move does not permanently block subsequent actions.
+- Task ordering and the board revision are committed together. Activity logging is performed after the transaction commits, so activity history is not part of the atomic ordering transaction.
 
 ## 15. Separate Render services
 
