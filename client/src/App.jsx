@@ -184,6 +184,10 @@ function App() {
     progress: [],
     done: [],
   });
+  const boardRevisionRef = useRef(0);
+  const moveQueueRef = useRef(Promise.resolve());
+  const latestMoveIdRef = useRef(0);
+  const loadRequestIdRef = useRef(0);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -300,8 +304,11 @@ function App() {
       setLoading(true);
       setError("");
 
-      const data = await getTasks();
-      setTasks(organizeTasks(data));
+      const requestId = ++loadRequestIdRef.current;
+      const result = await getTasks();
+      if (requestId !== loadRequestIdRef.current) return;
+      boardRevisionRef.current = result.revision;
+      setTasks(organizeTasks(result.tasks));
     } catch (err) {
       console.error("Loading tasks failed:", err);
       setError(err.message || "Unable to load tasks.");
@@ -524,8 +531,9 @@ function App() {
         dueDate: addForm.dueDate || null,
       });
 
-      const data = await getTasks();
-      setTasks(organizeTasks(data));
+      const result = await getTasks();
+      boardRevisionRef.current = result.revision;
+      setTasks(organizeTasks(result.tasks));
 
       addNotification(
         "created",
@@ -550,76 +558,87 @@ function App() {
     to,
     destinationIndex = null
   ) => {
+    const moveId = ++latestMoveIdRef.current;
     const previousTasks = tasks;
     const sourceTasks = [...previousTasks[from]];
-
-    const taskIndex = sourceTasks.findIndex(
-      (item) => item._id === taskId
-    );
+    const taskIndex = sourceTasks.findIndex((item) => item._id === taskId);
 
     if (taskIndex === -1) return;
 
     const [task] = sourceTasks.splice(taskIndex, 1);
-
-    const destinationTasks =
-      from === to
-        ? sourceTasks
-        : [...previousTasks[to]];
-
-    const targetIndex =
-      destinationIndex === null
-        ? destinationTasks.length
-        : Math.max(
-            0,
-            Math.min(destinationIndex, destinationTasks.length)
-          );
+    const destinationTasks = from === to ? sourceTasks : [...previousTasks[to]];
+    const targetIndex = destinationIndex === null
+      ? destinationTasks.length
+      : Math.max(0, Math.min(destinationIndex, destinationTasks.length));
 
     destinationTasks.splice(targetIndex, 0, task);
-
-    const optimisticTasks = {
+    setError("");
+    setNotice("");
+    setTasks({
       ...previousTasks,
       [from]: sourceTasks,
       [to]: destinationTasks,
-    };
+    });
 
-    setError("");
-    setNotice("");
-    setTasks(optimisticTasks);
+    const queuedMove = moveQueueRef.current.then(async () => {
+      const expectedRevision = boardRevisionRef.current;
+      try {
+        const result = await moveTaskAPI(
+          taskId,
+          to,
+          targetIndex,
+          expectedRevision
+        );
+        boardRevisionRef.current = result.revision;
 
-    try {
-      await moveTaskAPI(taskId, to, targetIndex);
+        // Only the newest queued move may publish a refreshed snapshot.
+        const refreshed = await getTasks();
+        if (refreshed.revision >= boardRevisionRef.current) {
+          boardRevisionRef.current = refreshed.revision;
+          if (moveId === latestMoveIdRef.current) {
+            setTasks(organizeTasks(refreshed.tasks));
+          }
+        }
 
-      const data = await getTasks();
-      setTasks(organizeTasks(data));
+        const destination = columns.find((column) => column.id === to);
+        const isColumnChange = from !== to;
+        addNotification(
+          "moved",
+          isColumnChange ? "Task moved" : "Task reordered",
+          isColumnChange
+            ? `"${task.title}" was moved to ${destination.title}.`
+            : `"${task.title}" changed its position in ${destination.title}.`
+        );
+        if (moveId === latestMoveIdRef.current) {
+          setNotice(isColumnChange
+            ? `Task moved to ${destination.title}.`
+            : "Task position updated successfully.");
+        }
+      } catch (err) {
+        console.error("Moving task failed:", err);
+        // A failed queued move may follow earlier successful moves; never
+        // restore its old captured snapshot. Reload the server's authority.
+        try {
+          const refreshed = await getTasks();
+          boardRevisionRef.current = refreshed.revision;
+          if (moveId === latestMoveIdRef.current) {
+            setTasks(organizeTasks(refreshed.tasks));
+          }
+        } catch (reloadError) {
+          console.error("Board reconciliation failed:", reloadError);
+        }
+        if (moveId === latestMoveIdRef.current) {
+          setError(err.message || "Task movement failed. The board was reconciled with the server.");
+        }
+      }
+    });
 
-      const destination = columns.find(
-        (column) => column.id === to
-      );
-
-      const isColumnChange = from !== to;
-
-      addNotification(
-        "moved",
-        isColumnChange ? "Task moved" : "Task reordered",
-        isColumnChange
-          ? `"${task.title}" was moved to ${destination.title}.`
-          : `"${task.title}" changed its position in ${destination.title}.`
-      );
-
-      setNotice(
-        isColumnChange
-          ? `Task moved to ${destination.title}.`
-          : "Task position updated successfully."
-      );
-    } catch (err) {
-      console.error("Moving task failed:", err);
-      setTasks(previousTasks);
-
-      setError(
-        err.message ||
-        "Task movement failed. Previous position restored."
-      );
-    }
+    // Keep the queue usable after a failed operation; each operation handles
+    // its own error and reconciliation.
+    moveQueueRef.current = queuedMove.catch((error) => {
+      console.error("Task move queue failed:", error);
+    });
+    return queuedMove;
   };
 
   const handleDragStart = (event, task, columnId) => {
