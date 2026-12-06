@@ -1,175 +1,422 @@
 # TaskFlow — Technical Decisions
 
-This document records the main implementation choices visible in the current TaskFlow repository.
+This document records the architectural decisions, implementation choices, limitations, and future scalability considerations for TaskFlow. It distinguishes existing repository behavior from proposed improvements so that the documentation accurately represents the application.
 
-## 1. Separate frontend and backend
+## 1. Frontend and Backend Separation
 
-**Decision:** Keep the React/Vite client in `client/` and the Express API in `server/`.
+**Decision:** Maintain separate frontend and backend applications in the `client/` and `server/` directories.
 
 **Reasoning:**
-- The browser application and API can be developed and deployed independently.
-- Each side has its own dependencies and scripts.
-- The API can serve more than one client in the future.
+- The frontend and backend can be developed, tested, and deployed independently.
+- Each application maintains its own dependencies and configuration.
+- The REST API can support additional clients in the future without requiring changes to the frontend architecture.
+- Separating presentation from business logic makes the codebase easier to maintain.
 
 ## 2. React and Vite
 
-**Decision:** Use React 19 with Vite for the browser interface.
+**Decision:** Use React 19 with Vite for the frontend.
 
 **Reasoning:**
-- React supports reusable interactive UI components.
-- Vite provides the development server and production build.
-- Tailwind CSS 4, project CSS, and Lucide React are used for styling and interface icons.
+- React supports reusable components and interactive user interfaces.
+- Vite provides a fast development environment and production build process.
+- Tailwind CSS 4 and project-specific CSS support interface styling.
+- Lucide React provides consistent interface icons.
 
 ## 3. Express API
 
-**Decision:** Use Node.js and Express 5 for the backend.
+**Decision:** Use Node.js and Express 5 to implement the backend REST API.
 
 **Reasoning:**
-- A REST API separates data operations from presentation.
-- Middleware provides a central place for authentication, security headers, CORS, and request logging.
-- Route and controller modules keep API responsibilities organized.
+- REST endpoints separate data operations from frontend presentation.
+- Middleware centralizes authentication, security headers, CORS, and request handling.
+- Routes and controllers separate endpoint definitions from business logic.
+- The API can evolve independently of the frontend.
 
 ## 4. MongoDB and Mongoose
 
-**Decision:** Use MongoDB with Mongoose models for persistent application data.
+**Decision:** Use MongoDB with Mongoose for persistent application data.
 
 **Reasoning:**
-- Mongoose schemas provide structured models and validation.
+- Mongoose schemas provide document structure and validation.
 - MongoDB stores user and task data, along with board, activity, and notification records.
-- User-scoped queries help keep account data separate.
+- User-scoped queries help isolate data belonging to different accounts.
+- The document model supports evolving task attributes without requiring a rigid relational schema.
 
-## 5. JWT authentication and password hashing
+## 5. Authentication and Password Security
 
-**Decision:** Authenticate API requests with JSON Web Tokens and hash passwords with bcryptjs.
+**Decision:** Use JSON Web Tokens (JWT) for authenticated API requests and bcryptjs for password hashing.
 
 **Reasoning:**
-- Protected routes verify bearer tokens before allowing access.
+- Protected routes verify bearer tokens before allowing access to restricted operations.
 - Passwords are stored as hashes rather than plaintext.
-- The signing secret is supplied through the backend environment.
+- The JWT signing secret is supplied through backend environment configuration.
+- User identity from the verified authentication context is used to scope protected data operations.
 
-## 6. Kanban workflow and ordering
+## 6. Kanban Workflow and Task Ordering
 
-**Decision:** Organize tasks into To Do, In Progress, and Done columns, with explicit ordering information.
+**Decision:** Organize tasks into three workflow columns: To Do, In Progress, and Done. Store ordering information so that tasks can be repositioned within and between columns.
 
 **Reasoning:**
 - The three-column workflow makes task progress easy to understand.
-- Explicit order indices support drag-and-drop and reordering.
-- The backend coordinates task movement and ordering updates.
+- Explicit ordering information supports drag-and-drop interactions.
+- The backend handles persisted task movement and ordering updates.
+- The frontend provides immediate visual feedback while the server remains authoritative for saved data.
 
-## 7. Notifications
+## 7. Notification Architecture
 
-**Decision:** Provide an in-app notification panel and notification API/model support.
+**Decision:** Retain the frontend notification panel and backend notification infrastructure, while documenting their current integration limitations.
 
-**Current implementation detail:**
+**Current implementation:**
 - The displayed frontend notification list is stored in browser `localStorage`, scoped using the signed-in account token.
-- The backend also exposes authenticated notification endpoints backed by a MongoDB model.
-- The current notification panel does not load or update its displayed list through those backend endpoints. Consequently, its browser-local notifications are not automatically synchronized across browsers or devices.
+- The backend exposes authenticated notification endpoints backed by a MongoDB model.
+- The current notification panel does not load or update its displayed list through those backend endpoints.
 
-This distinction is documented so that the behavior is clear to maintainers and evaluators.
+**Limitation:**
 
-## 8. Search and filtering
+Browser-local notifications are not automatically synchronized between browsers or devices. Backend notification infrastructure does not, by itself, establish that the current frontend panel provides cross-device synchronization.
 
-**Decision:** Provide task search and filters for priority and board column.
+## 8. Search and Filtering
 
-**Reasoning:**
-- Search helps users locate tasks.
-- Filters reduce the visible task list to relevant priorities or workflow states.
-- Wildcard matching supports flexible searches.
-
-## 9. Environment-based configuration
-
-**Decision:** Keep runtime configuration in environment variables.
+**Decision:** Provide task search and filtering by priority and workflow column.
 
 **Reasoning:**
-- MongoDB connection strings and JWT signing secrets must not be hardcoded.
-- The frontend API base URL is configured with the Vite variable `VITE_API_URL`.
-- Vite variables are public in the built browser bundle; they must never contain secrets.
-- Example files document required keys without containing production credentials.
+- Search helps users locate tasks without manually reviewing the entire board.
+- Priority and column filters reduce the visible task list to relevant records.
+- Flexible matching supports more convenient task discovery.
 
-## 10. Database seed script
+**Limitation:** The current frontend filtering approach operates on the task data available to the client. If task retrieval becomes paginated, search and filtering behavior will need to account for records that have not yet been loaded.
 
-**Decision:** Provide a backend seed script for a repeatable demo dataset.
+## 9. Environment-Based Configuration
 
-**Reasoning:**
-- A demo account and sample tasks make it easier to explore the application.
-- Sample tasks demonstrate the three workflow columns and different priorities/tags.
-
-**Safety note:** The current seed script deletes existing application records before inserting demo data. It must only be run against a disposable database.
-
-## 11. Security middleware
-
-**Decision:** Use Helmet, CORS, JWT verification, and bcryptjs.
+**Decision:** Store environment-specific configuration in environment variables.
 
 **Reasoning:**
-- Helmet adds common HTTP security headers.
-- CORS restricts browser origins to configured values.
+- Database connection strings and JWT signing secrets must not be hardcoded.
+- The frontend API base URL is configured through `VITE_API_URL`.
+- Vite environment variables are exposed in the built browser application and must never contain private credentials.
+- Example environment files document required configuration without exposing production secrets.
+
+## 10. Database Seed Script
+
+**Decision:** Provide a backend seed script to create a repeatable demonstration dataset.
+
+**Reasoning:**
+- A demo account and sample tasks make it easier to evaluate the application.
+- Sample records demonstrate the workflow columns and different task priorities and tags.
+- A repeatable dataset simplifies local development and demonstrations.
+
+**Safety limitation:** The current seed script deletes existing application records before inserting demonstration data. It must only be run against a disposable database, never against a production database containing valuable records.
+
+## 11. Security Middleware
+
+**Decision:** Use Helmet, CORS configuration, JWT verification, and bcryptjs as part of the application's security architecture.
+
+**Reasoning:**
+- Helmet adds commonly used HTTP security headers.
+- CORS restricts browser access to configured origins.
 - JWT verification protects authenticated routes.
-- bcryptjs hashes user passwords.
+- bcryptjs hashes passwords before storage.
 
-## 12. Independent deployment
+These controls provide useful baseline protection, but they do not replace authorization checks, input validation, secure deployment configuration, or ongoing security testing.
 
-**Decision:** Deploy the frontend and backend as separate services.
+## 12. State Architecture and Library Selection
+
+**Decision:** Use React's built-in state-management capabilities, primarily `useState`, `useEffect`, and `useRef`, rather than introducing a separate state-management library.
+
+**Current implementation:**
+- Task and interface state are managed using React hooks.
+- State includes tasks, loading and saving indicators, errors, notifications, search and filters, menus, forms, drag interactions, and theme preferences.
+- Functional state updates are used where appropriate.
+- Authentication state is maintained in the frontend application.
+
+### Alternatives considered
+
+**Zustand**
+
+Zustand provides a lightweight centralized store with relatively little setup. It would make shared state easier to access across components and could reduce prop drilling.
+
+However, introducing it would add another dependency and migration effort. The current application does not yet demonstrate a requirement that justifies that additional architecture.
+
+**Redux Toolkit**
+
+Redux Toolkit provides a structured approach to shared state, reducers, actions, middleware, and predictable state transitions. It can be valuable for large applications with complex state dependencies and extensive debugging requirements.
+
+For TaskFlow's current scope, its additional structure and setup would create unnecessary complexity compared with React's existing hooks.
+
+**React Context**
+
+Context can share values such as authentication or theme state across component trees without passing props through every intermediate component.
+
+However, Context alone does not provide all the organizational and update-management features of a dedicated state store. Frequently changing shared values can also cause unnecessary component updates if the context architecture is not carefully designed.
+
+### Why React state was selected
+
+React's built-in hooks are sufficient for the current application size and interaction requirements. They avoid an additional dependency and keep state close to the components that use it.
+
+The decision is based on the actual implementation rather than claiming that Zustand or Redux Toolkit is already being used.
+
+### Architectural limitations
+
+- State distributed across components can become harder to maintain as the application grows.
+- A large application component can accumulate unrelated state and responsibilities.
+- Passing shared values through multiple component levels can create prop-drilling problems.
+- There is no dedicated centralized store for coordinating complex cross-component state.
+- Asynchronous operations require careful handling to avoid stale responses overwriting newer state.
+- React hooks alone do not guarantee consistency between simultaneous server requests.
+
+**Future direction:** Extract related behavior into custom hooks and smaller components as complexity increases. Consider Zustand if shared client state becomes difficult to coordinate. Consider Redux Toolkit if the application develops substantially more complex state transitions, middleware requirements, or debugging needs.
+
+## 13. Task Movement, Race Conditions, and Concurrency
+
+**Decision:** Treat the backend as the authority for persisted task positions and column assignments. The frontend provides optimistic visual updates, but persisted ordering must be confirmed by the server.
+
+### Current implementation
+
+**Frontend behavior:**
+1. The frontend saves the previous task state.
+2. It calculates an optimistic task arrangement.
+3. It updates the interface immediately using React state.
+4. It sends a PATCH request containing the task ID, destination column, and destination index.
+5. After the move request succeeds, it retrieves the task list again and updates the interface from the response data.
+
+**Backend behavior:**
+1. The controller validates the task ID, destination column, and destination index.
+2. It retrieves the task using both its ID and the authenticated user's ID.
+3. It loads the source and destination column tasks.
+4. It recalculates the affected ordering.
+5. It uses MongoDB `bulkWrite` operations to update ordering indices and the moved task's column.
+6. It retrieves the updated task and records activity for cross-column moves.
+
+### Five rapid moves over a high-latency 3G connection
+
+If five cards are moved within one second, network latency can cause the requests to reach or finish on the server in a different order from the user's drag actions.
+
+Several problems are possible:
+
+- Two requests may calculate ordering from overlapping or outdated task data.
+- A later request may overwrite ordering produced by an earlier request.
+- Responses may arrive in a different order from the original requests.
+- A frontend refresh may display an intermediate result if another operation is still running.
+- A failed request may leave the optimistic interface inconsistent until it is reconciled.
+
+### Current protection and limitations
+
+The existing implementation provides:
+- Immediate optimistic frontend updates.
+- Authenticated, user-scoped task retrieval and movement.
+- Backend-side ordering recalculation.
+- Bulk updates for affected task records.
+- A task refresh after a successful move.
+
+However, the current `moveTask` controller does not demonstrate:
+- A MongoDB transaction wrapping the related ordering writes.
+- A board revision or equivalent optimistic concurrency check.
+- A board-level lock or request coordination mechanism.
+- A frontend request queue that guarantees sequential processing of rapid moves.
+- Complete protection against stale asynchronous responses.
+
+Consequently, the current implementation should not be described as guaranteeing atomic multi-document ordering or complete protection against concurrent moves.
+
+### Proposed improvements
+
+**1. Transactional persistence**
+
+Wrap related ordering changes in a MongoDB transaction so that a failed operation cannot leave only part of the ordering update committed.
+
+MongoDB transactions require a replica set or a compatible sharded cluster; a standalone MongoDB instance is insufficient.
+
+**2. Concurrency control**
+
+Introduce a board revision or equivalent concurrency-control mechanism. Each operation should verify that it is based on the expected board state. Conflicting or stale requests should be rejected or retried against the latest state.
+
+**3. Request coordination**
+
+Coordinate conflicting operations on the same board or column. A frontend queue can preserve the order of local user actions, while backend concurrency control protects against edits from other users and browser sessions.
+
+**4. Frontend reconciliation**
+
+Track pending operations, prevent stale responses from replacing newer state, and reload authoritative task data after conflicts or unrecoverable failures.
+
+**5. Failure recovery**
+
+If a move fails, restore or reload a consistent server state rather than leaving an uncommitted optimistic change displayed as permanent.
+
+These improvements describe the required direction for stronger concurrency guarantees; they must not be represented as completed until they are implemented and verified.
+
+## 14. Frontend State Recovery and Failed Operations
+
+**Decision:** Keep task interactions responsive while treating persisted server data as authoritative.
 
 **Reasoning:**
-- The frontend receives the backend base URL through `VITE_API_URL`.
-- The backend receives its MongoDB URI, JWT secret, port, and allowed frontend origin through server environment variables.
-- This allows deployment configuration to differ from local development without changing source code.
+- Optimistic updates make drag-and-drop interactions feel immediate.
+- The server determines the persisted task state.
+- Failed requests require state recovery so that the interface does not permanently display uncommitted changes.
+- Asynchronous operations must be coordinated to prevent stale responses from overwriting newer interactions.
 
-## 13. Atomic task ordering and concurrent moves
+**Limitation:** The existing optimistic-update and refresh approach does not, by itself, guarantee correct recovery from every overlapping request or network failure. Stronger request coordination and concurrency checks are required for that guarantee.
 
-**Decision:** Treat task movement and ordering as a backend-owned data operation rather than relying only on the order of cards currently rendered in the browser.
+## 15. AI-Assisted Development and Debugging Retrospective
+
+**Decision:** Treat AI-generated code as a proposal that must be reviewed and tested, rather than assuming generated code is correct.
+
+### Real debugging incident
+
+During interface development, AI-generated code introduced an unnecessary three-dot menu and incorrect CSS/layout behavior.
+
+During testing, a form was clipped and displayed correctly only when the related task appeared at the first or last position. The layout therefore behaved differently depending on the task's position.
+
+### How the problem was identified
+
+The issue became apparent during manual interface testing. Comparing the same form at different task positions revealed that the problem was position-dependent rather than a general rendering failure.
+
+### Root cause
+
+The generated implementation contained unnecessary interface complexity and incorrect layout styling. The resulting CSS did not allow the form to behave consistently in different positions.
+
+### Resolution
+
+- Removed the unnecessary three-dot menu.
+- Corrected the CSS and layout behavior.
+- Tested the form in different task positions to verify consistent display.
+
+### Lessons learned
+
+- AI-generated code can introduce unnecessary components and incorrect assumptions about the existing interface.
+- A successful build does not prove that a UI behaves correctly.
+- Position-dependent bugs require testing with different data arrangements.
+- Generated code should be checked against the actual project structure and requirements.
+- Manual testing and debugging remain necessary even when AI accelerates development.
+
+The incident demonstrates why AI assistance should support engineering judgment rather than replace code review and verification.
+
+## 16. High-Scale Failure Analysis
+
+**Scenario:** TaskFlow grows to 50,000 active tasks, with 100 team members making edits simultaneously.
+
+**Decision:** The first major scaling concerns are database query volume, write amplification, and concurrent ordering updates. The frontend's ability to retrieve and render large task collections is another significant limitation.
+
+### First likely bottleneck
+
+The MongoDB workload is the first likely bottleneck, particularly when many users edit the same board.
+
+The current implementation has two important scaling limitations:
+
+- The task retrieval controller fetches all tasks belonging to a user and sorts them without pagination. Large task collections therefore increase database work, API response sizes, network transfer, and frontend memory usage.
+- The task movement controller loads affected source and destination tasks, recalculates ordering, and performs bulk updates. Reordering large columns can generate substantial database reads and writes.
+
+When multiple users move cards simultaneously, overlapping operations may also calculate ordering from outdated data.
+
+The exact bottleneck depends on the distribution of tasks and editing activity. A heavily edited shared board is more likely to experience write contention than users editing completely separate boards.
+
+### Why the current architecture would struggle
+
+**1. Large task retrievals**
+
+Retrieving every task increases database processing, network transfer, memory consumption, and frontend state updates.
+
+**2. Write amplification**
+
+A single movement can update multiple task records when ordering indices are recalculated.
+
+**3. Concurrent writes**
+
+Multiple editors modifying the same column can produce overlapping ordering operations and conflicting updates.
+
+**4. Request overhead**
+
+Refreshing the entire task collection after individual moves increases database reads and network traffic.
+
+**5. Frontend rendering**
+
+Rendering and filtering tens of thousands of cards in one interface can cause unnecessary React work and slow interactions.
+
+### Proposed re-architecture
+
+**1. Improve database access**
+
+- Add and verify compound indexes for common user-scoped board and column queries, including ordering fields.
+- Introduce cursor-based pagination or another suitable pagination strategy.
+- Retrieve only the records required for the current board view.
+- Use projections to avoid transferring unnecessary fields.
+- Measure query performance with realistic datasets before selecting indexes.
+
+**2. Improve task ordering**
+
+- Avoid rewriting every task's order index for each movement.
+- Consider fractional or rank-based ordering values so that most moves update only the moved task.
+- Rebalance ordering values periodically when available gaps become too small.
+- Use board revisions or equivalent concurrency control to detect stale updates.
+
+**3. Protect concurrent operations**
+
+- Execute related ordering changes inside MongoDB transactions.
+- Coordinate conflicting writes at board level.
+- Use revision checks to reject or retry operations based on outdated state.
+- Preserve authenticated user and board authorization checks for every operation.
+
+**4. Scale the backend**
+
+- Run multiple stateless Express API instances behind a load balancer.
+- Keep authentication and application configuration consistent across instances.
+- Use database connection pooling and monitor connection limits.
+- Move suitable non-critical operations, such as activity processing and notification delivery, to background jobs.
+- Introduce caching for appropriate read-heavy data with explicit invalidation rules after updates.
+
+**5. Improve frontend performance**
+
+- Load tasks in pages or smaller board segments.
+- Use list virtualization so that only visible cards are rendered.
+- Avoid refreshing the entire board after every move when a reliable authoritative response is available.
+- Coordinate optimistic updates and ignore stale responses.
+- Reconcile the interface with the latest server state after conflicts or failed operations.
+
+### Consistency and reliability
+
+The backend must remain the source of truth for persisted task positions and column assignments.
+
+Transactions protect related database updates from partial commits. Revision checks detect stale operations, while request coordination prevents conflicting ordering changes from silently overwriting one another.
+
+The frontend can continue providing immediate optimistic feedback, but it must reconcile with authoritative server state after confirmed operations, conflicts, or failures.
+
+### Conclusion
+
+At 50,000 active tasks and 100 concurrent editors, the current all-task retrieval and ordering-update approach would become increasingly expensive.
+
+The primary risks are database query volume, write amplification, concurrent ordering conflicts, and large frontend rendering workloads.
+
+The proposed architecture addresses these risks through indexed and paginated queries, rank-based ordering, transactional updates, revision checks, horizontal API scaling, background processing, and frontend virtualization.
+
+These are proposed scaling improvements, not claims that the mechanisms are already implemented in the current repository.
+
+## 17. Deployment Architecture
+
+**Decision:** Deploy the frontend and backend as independent Render services.
 
 **Reasoning:**
-- A drag-and-drop action can affect more than one task: the moved task changes position and other tasks in the affected ordering range may need new order values.
-- Persisting the related ordering changes atomically prevents partially applied reorder operations.
-- MongoDB transactions provide all-or-nothing persistence for multi-document ordering updates.
-- Coordinating ordering updates for the same user's board helps prevent overlapping requests from applying incompatible positions.
-- The client must handle rapid interactions and failed requests without leaving duplicate cards or a permanently incorrect visual order.
-
-**Implemented behavior:**
-- The `Board` model stores one board document per user, with a monotonically increasing `revision`.
-- `GET /api/tasks` returns the user's tasks and the current board revision.
-- A move request must include the revision it was based on. The controller rejects missing or stale revisions with HTTP 409 rather than applying an outdated position.
-- The move controller reads the task and both affected column orderings in a MongoDB session, writes the complete ordering with `bulkWrite`, and increments the user's board revision inside the same transaction.
-- The transaction is all-or-nothing. Concurrent moves for the same user contend on the same board revision document; a losing stale request is rejected and must reload before retrying.
-- Activity logging occurs after the ordering transaction commits and is best-effort; it is not part of the atomic ordering guarantee.
-
-**Operational requirement:** MongoDB transactions require a replica set or a compatible sharded cluster. A standalone MongoDB instance is insufficient for this workflow.
-
-## 14. Frontend state and failed operations
-
-**Decision:** Keep the Kanban interface responsive while ensuring that the displayed state can recover when a task operation fails.
-
-**Reasoning:**
-- Drag-and-drop applies an immediate optimistic visual update.
-- Move requests are serialized in a client-side promise queue and each request uses the latest known board revision, avoiding overlapping stale move submissions from this client.
-- The client does not restore a captured pre-move snapshot after a failed request. It reloads the server's authoritative board instead, because earlier queued moves may already have committed.
-- A monotonically increasing client move identifier prevents an older move response from replacing the UI state produced by a newer interaction.
-- Board snapshots carry revisions. The client updates its known revision whenever it loads the board after initial load, task creation, task editing/movement, deletion, or move reconciliation.
-- A monotonically increasing load request identifier prevents an older overlapping initial board load from publishing after a newer load.
-- A server-side HTTP 409 indicates that another tab, browser, or client changed the board after this client's revision. The client reconciles from the server rather than silently overwriting the newer ordering. The rejected drag is not automatically replayed; the user can retry against the refreshed board.
-- The move queue serializes requests within the current browser application instance. It does not coordinate separate tabs or devices; the server-side board revision check is the cross-client concurrency guard.
-- The queue continues after an individual failure so one rejected move does not permanently block subsequent actions.
-- Task ordering and the board revision are committed together. Activity logging is performed after the transaction commits, so activity history is not part of the atomic ordering transaction.
-
-## 15. Separate Render services
-
-**Decision:** Deploy the frontend and backend independently on Render.
-
-**Reasoning:**
-- The client is built and published from the `client/` directory.
+- The frontend is built and published from the `client/` directory.
 - The API runs from the `server/` directory.
-- The frontend receives the API base URL through `VITE_API_URL`.
-- The backend receives its database URI, JWT secret, port, and allowed frontend origin through environment variables.
-- Independent services make it possible to deploy frontend changes without rebuilding the API, and vice versa.
+- The frontend receives its backend base URL through `VITE_API_URL`.
+- The backend receives its MongoDB URI, JWT secret, port, and allowed frontend origin through environment variables.
+- Independent services allow frontend and backend changes to be deployed separately.
 
-## 16. Documentation reflects implemented behavior
+This arrangement keeps deployment configuration separate from application source code and supports independent maintenance of the two applications.
 
-**Decision:** Document the current implementation and distinguish available backend capabilities from features actually consumed by the frontend.
+## 18. Documentation and Implementation Accuracy
+
+**Decision:** Documentation must describe verified repository behavior and clearly distinguish implemented features from proposed improvements.
 
 **Reasoning:**
-- The backend has notification routes and a MongoDB notification model, while the current notification panel's displayed list is browser-local.
-- Documenting that distinction avoids implying cross-device notification synchronization that the current panel does not provide.
-- Setup instructions call out the MongoDB replica-set requirement because it is necessary for transactional ordering.
-- The seed script's destructive behavior is explicitly documented so it is not accidentally run against valuable or production data.
+- The backend has notification routes and a MongoDB notification model, while the current notification panel uses browser-local storage.
+- The current task movement controller uses bulk writes but does not demonstrate transactional ordering updates or board-level concurrency coordination.
+- The current frontend uses React hooks rather than Zustand or Redux Toolkit.
+- The current task retrieval approach does not provide pagination in the inspected controller.
+- The seed script deletes existing application records and therefore requires a disposable database.
+- MongoDB transaction support must be configured before transactional ordering can be relied upon.
 
+**Documentation standard:**
+
+A feature must not be described as implemented merely because it is proposed, documented as a future improvement, or partially supported by another layer of the application.
+
+Changes to implementation claims should be made only after reviewing the relevant source code and verifying the behavior.
+
+This keeps TaskFlow's technical documentation consistent with the actual repository and provides a reliable foundation for future development.
