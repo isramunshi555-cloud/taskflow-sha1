@@ -2,6 +2,7 @@
 import mongoose from "mongoose";
 import Task from "../models/Task.js";
 import Activity from "../models/Activity.js";
+import Board from "../models/Board.js";
 
 const VALID_COLUMNS = ["todo", "progress", "done"];
 const VALID_PRIORITIES = ["Low", "Medium", "High"];
@@ -62,18 +63,24 @@ const validateTags = (tags) => {
 // GET all tasks belonging to logged-in user
 export const getTasks = async (req, res, next) => {
   try {
-    const tasks = await Task.find({
-      userId: req.user._id,
-    }).sort({
-      columnId: 1,
-      orderIndex: 1,
-      createdAt: 1,
-    });
+    const [tasks, board] = await Promise.all([
+      Task.find({ userId: req.user._id }).sort({
+        columnId: 1,
+        orderIndex: 1,
+        createdAt: 1,
+      }),
+      Board.findOneAndUpdate(
+        { userId: req.user._id },
+        { $setOnInsert: { revision: 0 } },
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      ),
+    ]);
 
     res.status(200).json({
       success: true,
       message: "Tasks fetched successfully",
       data: tasks,
+      revision: board.revision,
     });
   } catch (error) {
     next(error);
@@ -403,140 +410,141 @@ export const deleteTask = async (req, res, next) => {
 
 // MOVE or REORDER task
 export const moveTask = async (req, res, next) => {
+  const session = await mongoose.startSession();
+
   try {
     const { id } = req.params;
-    const { destinationColumn, destinationIndex } = req.body;
+    const { destinationColumn, destinationIndex, expectedRevision } = req.body;
 
     if (!isValidId(id)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid task ID",
-      });
+      return res.status(400).json({ success: false, message: "Invalid task ID" });
     }
 
     if (!VALID_COLUMNS.includes(destinationColumn)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid destination column",
-      });
+      return res.status(400).json({ success: false, message: "Invalid destination column" });
     }
 
-    if (
-      !Number.isInteger(destinationIndex) ||
-      destinationIndex < 0
-    ) {
+    if (!Number.isInteger(destinationIndex) || destinationIndex < 0) {
+      return res.status(400).json({ success: false, message: "Invalid destination index" });
+    }
+
+    if (!Number.isInteger(expectedRevision) || expectedRevision < 0) {
       return res.status(400).json({
         success: false,
-        message: "Invalid destination index",
+        message: "A valid board revision is required. Reload the board and try again.",
       });
     }
 
     const userId = req.user._id;
-
-    const task = await Task.findOne({
-      _id: id,
-      userId,
-    });
-
-    if (!task) {
-      return res.status(404).json({
-        success: false,
-        message: "Task not found",
-      });
-    }
-
-    const sourceColumn = task.columnId;
-
-    const sourceTasks = await Task.find({
-      userId,
-      columnId: sourceColumn,
-      _id: { $ne: task._id },
-    }).sort({
-      orderIndex: 1,
-      createdAt: 1,
-    });
-
-    let destinationTasks;
-
-    if (sourceColumn === destinationColumn) {
-      destinationTasks = sourceTasks;
-    } else {
-      destinationTasks = await Task.find({
-        userId,
-        columnId: destinationColumn,
-      }).sort({
-        orderIndex: 1,
-        createdAt: 1,
-      });
-    }
-
-    const insertIndex = Math.min(
-      destinationIndex,
-      destinationTasks.length
+    await Board.updateOne(
+      { userId },
+      { $setOnInsert: { revision: 0 } },
+      { upsert: true }
     );
 
-    destinationTasks.splice(insertIndex, 0, task);
+    let movedTask = null;
+    let revisionAfterMove = null;
+    let activityDetails = null;
 
-    const operations = [];
+    await session.withTransaction(async () => {
+      const board = await Board.findOne({ userId }).session(session);
 
-    if (sourceColumn !== destinationColumn) {
-      sourceTasks.forEach((item, index) => {
+      if (!board || board.revision !== expectedRevision) {
+        const conflict = new Error("The board changed in another request. The latest board has been loaded; try your move again.");
+        conflict.statusCode = 409;
+        throw conflict;
+      }
+
+      const task = await Task.findOne({ _id: id, userId }).session(session);
+
+      if (!task) {
+        const notFound = new Error("Task not found");
+        notFound.statusCode = 404;
+        throw notFound;
+      }
+
+      const sourceColumn = task.columnId;
+      const sourceTasks = await Task.find({
+        userId,
+        columnId: sourceColumn,
+        _id: { $ne: task._id },
+      }).sort({ orderIndex: 1, createdAt: 1 }).session(session);
+
+      const destinationTasks = sourceColumn === destinationColumn
+        ? sourceTasks
+        : await Task.find({ userId, columnId: destinationColumn })
+            .sort({ orderIndex: 1, createdAt: 1 })
+            .session(session);
+
+      const insertIndex = Math.min(destinationIndex, destinationTasks.length);
+      destinationTasks.splice(insertIndex, 0, task);
+
+      const operations = [];
+
+      if (sourceColumn !== destinationColumn) {
+        sourceTasks.forEach((item, index) => {
+          operations.push({
+            updateOne: {
+              filter: { _id: item._id, userId },
+              update: { $set: { orderIndex: index } },
+            },
+          });
+        });
+      }
+
+      destinationTasks.forEach((item, index) => {
         operations.push({
           updateOne: {
-            filter: {
-              _id: item._id,
-              userId,
-            },
-            update: {
-              $set: { orderIndex: index },
-            },
+            filter: { _id: item._id, userId },
+            update: { $set: { columnId: destinationColumn, orderIndex: index } },
           },
         });
       });
-    }
 
-    destinationTasks.forEach((item, index) => {
-      operations.push({
-        updateOne: {
-          filter: {
-            _id: item._id,
-            userId,
-          },
-          update: {
-            $set: {
-              columnId: destinationColumn,
-              orderIndex: index,
-            },
-          },
-        },
-      });
-    });
+      if (operations.length) {
+        await Task.bulkWrite(operations, { session, ordered: true });
+      }
 
-    if (operations.length > 0) {
-      await Task.bulkWrite(operations);
-    }
-
-    const updatedTask = await Task.findOne({
-      _id: task._id,
-      userId,
-    });
-
-    if (sourceColumn !== destinationColumn) {
-      await logActivity(
-        updatedTask,
-        req.user,
-        "moved",
-        `Moved "${task.title}" from ${sourceColumn} to ${destinationColumn}.`
+      const revisionUpdate = await Board.updateOne(
+        { userId, revision: expectedRevision },
+        { $inc: { revision: 1 } },
+        { session }
       );
+
+      if (revisionUpdate.modifiedCount !== 1) {
+        const conflict = new Error("The board changed in another request. Reload and try again.");
+        conflict.statusCode = 409;
+        throw conflict;
+      }
+
+      movedTask = await Task.findOne({ _id: task._id, userId }).session(session);
+      revisionAfterMove = expectedRevision + 1;
+
+      if (sourceColumn !== destinationColumn) {
+        activityDetails = `Moved "${task.title}" from ${sourceColumn} to ${destinationColumn}.`;
+      }
+    });
+
+    if (activityDetails && movedTask) {
+      await logActivity(movedTask, req.user, "moved", activityDetails);
     }
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: "Task moved successfully",
-      data: updatedTask,
+      data: movedTask,
+      revision: revisionAfterMove,
     });
   } catch (error) {
-    next(error);
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({
+        success: false,
+        message: error.message,
+      });
+    }
+    return next(error);
+  } finally {
+    await session.endSession();
   }
 };
 
