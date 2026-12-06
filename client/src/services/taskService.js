@@ -76,7 +76,10 @@ const apiRequest = async (url, options = {}) => {
 
 export const getTasks = async () => {
   const result = await apiRequest(API_URL);
-  return result.data;
+  return {
+    tasks: result.data,
+    revision: result.revision,
+  };
 };
 
 export const createTask = async (taskData) => {
@@ -92,7 +95,8 @@ export const createTask = async (taskData) => {
 export const moveTaskAPI = async (
   taskId,
   destinationColumn,
-  destinationIndex
+  destinationIndex,
+  expectedRevision
 ) => {
   const result = await apiRequest(`${API_URL}/${taskId}/move`, {
     method: "PATCH",
@@ -100,6 +104,7 @@ export const moveTaskAPI = async (
     body: JSON.stringify({
       destinationColumn,
       destinationIndex,
+      expectedRevision,
     }),
   });
 
