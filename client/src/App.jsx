@@ -810,15 +810,18 @@ function App() {
       if (originalColumn !== newColumn) {
         const destinationIndex = tasks[newColumn].length;
 
-        await moveTaskAPI(
+        const moveResult = await moveTaskAPI(
           editingTask._id,
           newColumn,
-          destinationIndex
+          destinationIndex,
+          boardRevisionRef.current
         );
+        boardRevisionRef.current = moveResult.revision;
       }
 
-      const data = await getTasks();
-      setTasks(organizeTasks(data));
+      const result = await getTasks();
+      boardRevisionRef.current = result.revision;
+      setTasks(organizeTasks(result.tasks));
 
       if (originalColumn !== newColumn) {
         const destination = columns.find(
@@ -846,8 +849,9 @@ function App() {
       setError(err.message || "Unable to update task.");
 
       try {
-        const data = await getTasks();
-        setTasks(organizeTasks(data));
+        const result = await getTasks();
+        boardRevisionRef.current = result.revision;
+        setTasks(organizeTasks(result.tasks));
       } catch (refreshError) {
         console.error("Refreshing tasks failed:", refreshError);
       }
